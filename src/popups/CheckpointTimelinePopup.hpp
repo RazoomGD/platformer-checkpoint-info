@@ -1,0 +1,136 @@
+#pragma once
+
+#include "../mod.hpp"
+#include "../utils/utils.hpp"
+#include <Geode/ui/GeodeUI.hpp>
+
+class CheckpointTimelinePopup : public Popup {
+private:
+	ScrollLayer* m_scrollLayer = nullptr;
+
+protected:
+
+    bool init(const std::vector<CheckpointInfo>& history, int total) {
+		const float popupWidth = CCDirector::get()->getWinSize().width - 40;
+		const float popupHeight = 150.f;
+
+        if (!Popup::init(popupWidth, popupHeight, "GJ_square01.png"))
+            return false;
+
+        // m_closeBtn->setVisible(false);
+		setTitle("Checkpoint Timeline");
+		m_title->setPositionY(m_title->getPositionY() + 1);
+
+		auto buildRet = buildCheckpointTimeline(history, total);
+		auto timeline = buildRet.m_timeline;
+		auto scrollX = buildRet.m_currentCpTimelineX;
+		auto currAttempt = 1;
+		if (auto pl = PlayLayer::get()) {
+			buildRet.m_deltaWithFailsTotal = pl->m_timePlayed;
+			currAttempt = pl->m_attempts;
+		}
+		// m_mainLayer->addChildAtPosition(timeline, Anchor::Center);
+
+		auto infoBtn = InfoAlertButton::create("Platformer Checkpoint Info", 
+			"<cj>Clear Time:</c> time to pass the section without failed attempts\n"
+			"<cy>Total Time:</c> total time to pass the section\n"
+			"<cp>Attempts:</c> total attempts to pass the section\n"
+			"(you can configure shown information in mod settings)",
+			0.75
+		);
+		m_buttonMenu->addChildAtPosition(infoBtn, Anchor::TopRight, ccp(-18, -18));
+
+		auto scrollLayer = ScrollLayer::create({popupWidth - 30, 80}, true, false);
+		scrollLayer->m_contentLayer->addChild(timeline);
+		scrollLayer->m_contentLayer->setContentHeight(timeline->getContentHeight());
+		scrollLayer->m_contentLayer->setContentWidth(std::max(timeline->getContentWidth(), scrollLayer->getContentWidth()));
+		scrollLayer->m_contentLayer->setColor(ccc3(108, 60, 36));
+		scrollLayer->m_contentLayer->setOpacity(255);
+		scrollLayer->ignoreAnchorPointForPosition(false);
+		timeline->setPosition(scrollLayer->m_contentLayer->getContentSize() / 2);
+		m_scrollLayer = scrollLayer;
+		schedule(schedule_selector(CheckpointTimelinePopup::scrollLayerBugfix));
+		m_mainLayer->addChildAtPosition(scrollLayer, Anchor::Center);
+
+		scrollLayer->m_contentLayer->setPositionX(-scrollX + scrollLayer->getContentWidth() * 0.7);
+		scrollLayerBugfix(1);
+
+		auto border = ListBorders::create();
+        border->setSpriteFrames("GJ_commentTop_001.png", "GJ_commentSide_001.png");
+        scrollLayer->addChild(border, 3);
+        border->setContentSize(scrollLayer->getContentSize());
+        border->setPosition(scrollLayer->getContentSize() / 2);
+
+		const auto upperLabelType = ModSettings::getUpperRowType();
+		const auto lowerLabelType = ModSettings::getLowerRowType();
+		const auto getStrings = [upperLabelType, lowerLabelType] (double deltaWithFails, double deltaWithoutFails, int attempts) {
+			std::pair<std::string, std::string> ret;
+			if (upperLabelType == ModSettings::TimelineLabelType::ClearTime) ret.first = "Clear time: " + timeToString(deltaWithoutFails);
+			if (upperLabelType == ModSettings::TimelineLabelType::TotalTime) ret.first = "Total time: " + timeToString(deltaWithFails);
+			if (upperLabelType == ModSettings::TimelineLabelType::Attempts) ret.first = "Attempts: " + std::to_string(attempts);
+			if (lowerLabelType == ModSettings::TimelineLabelType::ClearTime) ret.second = "Clear time: " + timeToString(deltaWithoutFails);
+			if (lowerLabelType == ModSettings::TimelineLabelType::TotalTime) ret.second = "Total time: " + timeToString(deltaWithFails);
+			if (lowerLabelType == ModSettings::TimelineLabelType::Attempts) ret.second = "Attempts: " + std::to_string(attempts);
+			return ret;
+		};
+
+		auto strings = getStrings(buildRet.m_deltaWithFailsTotal, buildRet.m_deltaWithoutFailsTotal, currAttempt);
+
+		const float scale = 0.65;
+
+		auto forUpperRow = CCLabelBMFont::create(strings.first.data(), "bigFont.fnt");
+		auto forLowerRow = CCLabelBMFont::create(strings.second.data(), "goldFont.fnt");
+		forUpperRow->setScale(0.8 * scale);
+		forLowerRow->setScale(scale);
+
+		if (lowerLabelType == ModSettings::TimelineLabelType::Nothing) {
+			forLowerRow->setVisible(false);
+			forUpperRow->setAnchorPoint({0.5, 0});
+			m_buttonMenu->addChildAtPosition(forUpperRow, Anchor::Bottom, ccp(0, 13));
+		} else {
+			forUpperRow->setAnchorPoint({1, 0});
+			m_buttonMenu->addChildAtPosition(forUpperRow, Anchor::Bottom, ccp(-20, 13));
+		}
+
+		if (upperLabelType == ModSettings::TimelineLabelType::Nothing) {
+			forUpperRow->setVisible(false);
+			forLowerRow->setAnchorPoint({0.5, 0});
+			m_buttonMenu->addChildAtPosition(forLowerRow, Anchor::Bottom, ccp(0, 13));
+		} else {
+			forLowerRow->setAnchorPoint({0, 0});
+			m_buttonMenu->addChildAtPosition(forLowerRow, Anchor::Bottom, ccp(20, 13));
+		}
+
+		// close with space
+		addEventListener(KeybindSettingPressedEventV3(Mod::get(), "close-popup-key"), [this](const Keybind& keybind, bool down, bool repeat, double timestamp) {
+			onClose(nullptr);
+			return ListenerResult::Stop;
+		});
+
+        return true;
+    }
+
+	void scrollLayerBugfix(float) {
+		if (m_scrollLayer) {
+			auto cl = m_scrollLayer->m_contentLayer;
+			if (cl->getPositionX() < m_scrollLayer->getContentWidth() - cl->getContentWidth()) {
+				cl->setPositionX(m_scrollLayer->getContentWidth() - cl->getContentWidth());
+			}
+			if (cl->getPositionX() > 0) {
+				cl->setPositionX(0);
+			}
+		}
+	}
+
+public:
+    static CheckpointTimelinePopup* create(const std::vector<CheckpointInfo>& history, int total) {
+        auto ret = new CheckpointTimelinePopup();
+        if (ret && ret->init(history, total)) {
+            ret->autorelease();
+            return ret; 
+        }
+        CC_SAFE_DELETE(ret);
+        return nullptr;
+    }
+};
+

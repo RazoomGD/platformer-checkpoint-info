@@ -1,0 +1,61 @@
+{
+	"geode": "5.7.1",
+	"gd": {
+		"win": "2.2081",
+		"android": "2.2081",
+		"mac": "2.2081",
+		"ios": "2.2081"
+	},
+	"id": "razoom.platformer-checkpoint-info",
+	"name": "Platformer Checkpoint Info",
+	"version": "v1.0.0",
+	"developer": "RaZooM",
+	"description": "Adds useful information about checkpoints in platformer",
+	"tags": ["enhancement", "utility", "interface"],
+	"links": {
+		"source": "https://github.com/RazoomGD/platformer-checkpoint-info",
+		"community": "https://discord.gg/wcWvtKHP8n"
+	},
+	"dependencies": {
+		"geode.node-ids": ">=v1.23.3"
+	},
+	
+	"resources": {
+		"sprites": [
+			"resources/*.png"
+		]
+	},
+	"settings": {
+		"label-type": {
+			"type": "string",
+			"name": "Label",
+			"description": "What to show in checkpoint label",
+			"one-of": ["0: nothing", "1: index", "2: time", "3: time + index"],
+			"default": "1: index"
+		},
+		"info-upper-row-type": {
+			"type": "string",
+			"name": "Timeline Upper Row",
+			"description": "What information to show in the <co>upper</c> row on timeline\n\n- <cj>Clear Time:</c> time to pass the section without failed attempts\n- <cy>Total Time:</c> total time to pass the section\n- <cp>Attempts:</c> total attempts to pass the section\n",
+			"one-of": ["0: nothing", "1: clear time", "2: total time", "3: attempts"],
+			"default": "2: total time"
+		},
+		"info-lower-row-type": {
+			"type": "string",
+			"name": "Timeline Lower Row",
+			"description": "What information to show in the <co>lower</c> row on timeline\n\n- <cj>Clear Time:</c> time to pass the section without failed attempts\n- <cy>Total Time:</c> total time to pass the section\n- <cp>Attempts:</c> total attempts to pass the section\n",
+			"one-of": ["0: nothing", "1: clear time", "2: total time", "3: attempts"],
+			"default": "3: attempts"
+		},
+
+		"close-popup-key": {
+			"name": "Close Popup Extra key",
+			"description": "Close the <cp>timeline popup</c> with 'Space' to avoid pressing 'Esc' twice and exiting the level",
+			"type": "keybind",
+			"default": "Space",
+			"platforms": [
+				"desktop"
+			]
+		}
+	}
+}
