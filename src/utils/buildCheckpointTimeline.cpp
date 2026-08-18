@@ -133,7 +133,7 @@ BuildCheckpointTimelineRet buildCheckpointTimeline(const std::vector<CheckpointI
 		auto timelineLabel = CCLabelBMFont::create(txt.data(), "bigFont.fnt");
 		base->addChild(timelineLabel);
 		timelineLabel->setPosition(pos, timelineTextY);
-		timelineLabel->setScale(timelineRowTextScale);
+		timelineLabel->limitLabelWidth(step * 2 * 0.9, timelineRowTextScale, 0.1);
 
 		pos += step;
 	}

@@ -10,7 +10,7 @@ This information will help you estimate level length, difficulty and your progre
 - index of the current checkpoint,
 - level time when checkpoint was reached.
 
-<cp>**In pause menu and level endscreen in a form of map you can see**:</c>
+<cy>**In pause menu and level endscreen in a form of map you can see**:</c>
 - total time to reach the checkpoint,
 - successful attempt time,
 - total attempts to reach the checkpoint,

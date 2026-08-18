@@ -72,15 +72,29 @@ class $modify(MyPlayLayer, PlayLayer) {
         }
 	}
 
+	inline void resetCheckpointLabels() {
+		m_fields->m_checkpoints.clear();
+		for (auto &node : m_fields->m_createdNodes) {
+			node->removeAllChildren();
+		}
+	}
+
 	$override
 	void resumeAndRestart(bool fromStart) {
-		if (m_isPlatformer && fromStart) {
-			m_fields->m_checkpoints.clear();
-			for (auto &node : m_fields->m_createdNodes) {
-				node->removeAllChildren();
-			}
-		}
+		if (m_isPlatformer && fromStart) resetCheckpointLabels();
 		PlayLayer::resumeAndRestart(fromStart);
+	}
+
+	$override
+	void fullReset() {
+		if (m_isPlatformer) resetCheckpointLabels();
+		PlayLayer::fullReset();
+	}
+
+	$override
+	void resetLevelFromStart() {
+		if (m_isPlatformer) resetCheckpointLabels();
+		PlayLayer::resetLevelFromStart();
 	}
 
 	std::vector<CheckpointInfo> getCheckpointTimelineInfo() {
@@ -147,30 +161,30 @@ class $modify(MyPlayLayer, PlayLayer) {
 // cross-calls
 
 void Playlayer_createCheckpointLabelIfNotExists(CheckpointGameObject* cp, std::string_view str) {
-	if (auto pl = reinterpret_cast<MyPlayLayer*>(PlayLayer::get()))
+	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
 		pl->createCheckpointLabelIfNotExists(cp, str);
 }
 
 
 std::vector<CheckpointInfo> Playlayer_getCheckpointTimelineInfo() {
-	if (auto pl = reinterpret_cast<MyPlayLayer*>(PlayLayer::get()))
+	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
 		return pl->getCheckpointTimelineInfo();
 	return {};
 }
 
 int Playlayer_getCheckpointTotalCount() {
-	if (auto pl = reinterpret_cast<MyPlayLayer*>(PlayLayer::get()))
+	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
 		return pl->getCheckpointTotalCount();
 	return 0;
 }
 
 int Playlayer_getCheckpointActivatedCount() {
-	if (auto pl = reinterpret_cast<MyPlayLayer*>(PlayLayer::get()))
+	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
 		return pl->getCheckpointActivatedCount();
 	return 0;
 }
 
 void Playlayer_setShouldRecordCheckpointFlag() {
-	if (auto pl = reinterpret_cast<MyPlayLayer*>(PlayLayer::get()))
+	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
 		pl->setShouldRecordCheckpointFlag();
 }
