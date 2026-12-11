@@ -3,16 +3,18 @@
 #include "../mod.hpp"
 #include "../utils/utils.hpp"
 #include <Geode/ui/GeodeUI.hpp>
+#include "../hooks/PlayLayer.hpp"
 
 class CheckpointTimelinePopup : public Popup {
 private:
-	ScrollLayer* m_scrollLayer = nullptr;
+	ScrollableContentLayer* m_scrollLayer = nullptr;
+	bool m_scrolling = false;
 
 protected:
 
     bool init(const std::vector<CheckpointInfo>& history, int total) {
 		const float popupWidth = CCDirector::get()->getWinSize().width - 40;
-		const float popupHeight = 150.f;
+		const float popupHeight = 160.f;
 
         if (!Popup::init(popupWidth, popupHeight, "GJ_square01.png"))
             return false;
@@ -40,26 +42,42 @@ protected:
 		);
 		m_buttonMenu->addChildAtPosition(infoBtn, Anchor::TopRight, ccp(-18, -18));
 
-		auto scrollLayer = ScrollLayer::create({popupWidth - 30, 80}, true, false);
-		scrollLayer->m_contentLayer->addChild(timeline);
-		scrollLayer->m_contentLayer->setContentHeight(timeline->getContentHeight());
-		scrollLayer->m_contentLayer->setContentWidth(std::max(timeline->getContentWidth(), scrollLayer->getContentWidth()));
-		scrollLayer->m_contentLayer->setColor(ccc3(108, 60, 36));
-		scrollLayer->m_contentLayer->setOpacity(255);
-		scrollLayer->ignoreAnchorPointForPosition(false);
-		timeline->setPosition(scrollLayer->m_contentLayer->getContentSize() / 2);
-		m_scrollLayer = scrollLayer;
-		schedule(schedule_selector(CheckpointTimelinePopup::scrollLayerBugfix));
-		m_mainLayer->addChildAtPosition(scrollLayer, Anchor::Center);
+		m_scrollLayer = ScrollableContentLayer::create({popupWidth - 30, 80});
+		m_scrollLayer->m_horizontal = true;
 
-		scrollLayer->m_contentLayer->setPositionX(-scrollX + scrollLayer->getContentWidth() * 0.7);
-		scrollLayerBugfix(1);
+		m_scrollLayer->setContentHeight(timeline->getContentWidth());
+		m_scrollLayer->m_content->addChild(timeline);
+		if (timeline->getContentWidth() < m_scrollLayer->getContentWidth()) {
+			timeline->setPositionX((m_scrollLayer->getContentWidth() - timeline->getContentWidth()) / 2);
+		}
 
-		auto border = ListBorders::create();
-        border->setSpriteFrames("GJ_commentTop_001.png", "GJ_commentSide_001.png");
-        scrollLayer->addChild(border, 3);
-        border->setContentSize(scrollLayer->getContentSize());
-        border->setPosition(scrollLayer->getContentSize() / 2);
+		timeline->ignoreAnchorPointForPosition(true);
+
+		m_mainLayer->addChildAtPosition(m_scrollLayer, Anchor::Center);
+
+		m_scrollLayer->ignoreAnchorPointForPosition(false);
+		m_scrollLayer->scrollTo(scrollX - m_scrollLayer->getContentWidth() * 0.7);
+		m_scrollLayer->setZOrder(5);
+
+
+		// auto border = ListBorders::create();
+        // border->setSpriteFrames("GJ_commentTop_001.png", "GJ_commentSide_001.png");
+        // m_scrollLayer->addChild(border, 3);
+        // border->setContentSize(m_scrollLayer->getContentSize());
+        // border->setPosition(m_scrollLayer->getContentSize() / 2);
+
+		auto bg = NineSlice::create("GJ_square06.png");
+		bg->setColor({104, 58, 35});
+		m_mainLayer->addChild(bg, 1);
+		bg->setContentSize(m_scrollLayer->getContentSize() + ccp(5, 10));
+		bg->setPosition(m_scrollLayer->getPosition());
+
+		auto bgBorder = NineSlice::create("GJ_square07.png");
+		bgBorder->setColor({255, 170, 85});
+		bgBorder->setOpacity(100);
+		m_mainLayer->addChild(bgBorder, 2);
+		bgBorder->setContentSize(bg->getContentSize());
+		bgBorder->setPosition(m_scrollLayer->getPosition());
 
 		const auto upperLabelType = ModSettings::getUpperRowType();
 		const auto lowerLabelType = ModSettings::getLowerRowType();
@@ -107,18 +125,33 @@ protected:
 			return ListenerResult::Stop;
 		});
 
+		// create visibility toggler
+		auto eyeOffSpr = CCSprite::create("eyeOff.png"_spr);
+		auto eyeOnSpr = CCSprite::create("eyeOn.png"_spr);
+		eyeOffSpr->setScale(0.4);
+		eyeOnSpr->setScale(0.4);
+		eyeOffSpr->setOpacity(128);
+		eyeOnSpr->setOpacity(128);
+		auto visibilityToggler = CCMenuItemToggler::create(
+			eyeOffSpr, eyeOnSpr, this,
+			menu_selector(CheckpointTimelinePopup::switchVisibility)
+		);
+		m_buttonMenu->addChildAtPosition(visibilityToggler, Anchor::BottomRight, ccp(-20, 20));
+		if (auto pl = MyPlayLayer::getMy()) {
+			visibilityToggler->toggle(pl->showLabels());
+		}
+
         return true;
     }
 
-	void scrollLayerBugfix(float) {
-		if (m_scrollLayer) {
-			auto cl = m_scrollLayer->m_contentLayer;
-			if (cl->getPositionX() < m_scrollLayer->getContentWidth() - cl->getContentWidth()) {
-				cl->setPositionX(m_scrollLayer->getContentWidth() - cl->getContentWidth());
-			}
-			if (cl->getPositionX() > 0) {
-				cl->setPositionX(0);
-			}
+	void switchVisibility(CCObject* btn) {
+		auto toggler = static_cast<CCMenuItemToggler*>(btn);
+		if (auto pl = MyPlayLayer::getMy()) {
+			pl->showLabels(!toggler->isOn());
+			Notification::create(
+				toggler->isOn() ? "Labels hidden" : "Labels visible", 
+				NotificationIcon::Info, 0.8
+			)->show();
 		}
 	}
 
@@ -132,5 +165,30 @@ public:
         CC_SAFE_DELETE(ret);
         return nullptr;
     }
+
+	virtual bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
+		m_scrolling = false;
+		if (m_scrollLayer) {
+			auto point = m_mainLayer->convertToNodeSpace(touch->getLocation());
+			m_scrolling = m_scrollLayer->boundingBox().containsPoint(point);
+		}
+		if (m_scrolling) return m_scrollLayer->handleTouchBegan(touch);
+		return Popup::ccTouchBegan(touch, event);
+	}
+
+    virtual void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
+		if (m_scrolling) m_scrollLayer->handleTouchMoved(touch);
+	}
+
+    virtual void ccTouchEnded(CCTouch* touch, CCEvent* event) override {
+		if (m_scrolling) m_scrollLayer->handleTouchEnded(touch);
+		m_scrolling = false;
+	}
+
+    virtual void ccTouchCancelled(CCTouch* touch, CCEvent* event) override {
+		if (m_scrolling) m_scrollLayer->handleTouchCancelled(touch);
+		m_scrolling = false;
+	}
+
 };
 

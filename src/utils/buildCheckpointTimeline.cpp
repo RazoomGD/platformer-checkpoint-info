@@ -20,14 +20,14 @@ BuildCheckpointTimelineRet buildCheckpointTimeline(const std::vector<CheckpointI
 	const float timelineLineHeight = 1;
 	const float checkpointSpriteScale = 1;
 	const float checkpointSpriteY = 50;
-	const ccColor4F timelineColor = ccc4FFromccc3B(ccc3(255, 255, 255));
+	const ccColor4F timelineColor = ccc4FFromccc3B(ccc3(168, 122, 73));
 	const float labelWidthLimit = 35;
 
 	float pos = sidePadding;
 
 	base->drawCircle(ccp(pos, timelineY), timelineCircleRadius, timelineColor, 0, ccc4f(0,0,0,0), 16);
 
-	auto startLabel = CCLabelBMFont::create("start", "bigFont.fnt");
+	auto startLabel = Label::create("start", "bigFont.fnt");
 	base->addChild(startLabel);
 	startLabel->setPosition(pos, timelineTextY);
 	startLabel->setScale(timelineRowTextScale);
@@ -85,15 +85,15 @@ BuildCheckpointTimelineRet buildCheckpointTimeline(const std::vector<CheckpointI
 
 			auto strings = getStrings(deltaWithFails, deltaWithoutFails, deltaAttempts);
 
-			auto upperLbl = CCLabelBMFont::create(strings.first.data(), "bigFont.fnt");
+			auto upperLbl = Label::create(strings.first.data(), "bigFont.fnt");
 			base->addChild(upperLbl);
 			upperLbl->setPosition(pos, upperRowTextY);
-			upperLbl->limitLabelWidth(labelWidthLimit, upperRowTextScale, 0.1);
+			upperLbl->setLimitLabelWidth(labelWidthLimit, upperRowTextScale, 0.1);
 			
-			auto lowerLbl = CCLabelBMFont::create(strings.second.data(), "goldFont.fnt");
+			auto lowerLbl = Label::create(strings.second.data(), "goldFont.fnt");
 			base->addChild(lowerLbl);
 			lowerLbl->setPosition(pos, lowerRowTextY);
-			lowerLbl->limitLabelWidth(labelWidthLimit, lowerRowTextScale, 0.1);
+			lowerLbl->setLimitLabelWidth(labelWidthLimit, lowerRowTextScale, 0.1);
 		
 			const auto middleRowY = (upperRowTextY + lowerRowTextY) / 2;
 			if (upperLabelType == ModSettings::TimelineLabelType::Nothing) {
@@ -130,10 +130,10 @@ BuildCheckpointTimelineRet buildCheckpointTimeline(const std::vector<CheckpointI
 
 		std::string txt = isLast ? "end" : fmt::format("{}/{}", i + 1, total);
 
-		auto timelineLabel = CCLabelBMFont::create(txt.data(), "bigFont.fnt");
+		auto timelineLabel = Label::create(txt.data(), "bigFont.fnt");
 		base->addChild(timelineLabel);
 		timelineLabel->setPosition(pos, timelineTextY);
-		timelineLabel->limitLabelWidth(step * 2 * 0.9, timelineRowTextScale, 0.1);
+		timelineLabel->setLimitLabelWidth(step * 2 * 0.9, timelineRowTextScale, 0.1);
 
 		pos += step;
 	}

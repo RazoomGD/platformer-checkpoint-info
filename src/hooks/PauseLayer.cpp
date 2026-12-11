@@ -1,32 +1,33 @@
 #include "../mod.hpp"
 #include <Geode/modify/PauseLayer.hpp>
-#include "calls.hpp"
 #include "../popups/CheckpointTimelinePopup.hpp"
 #include "../utils/utils.hpp"
+#include "PlayLayer.hpp"
 
 class $modify(MyPauseLayer, PauseLayer) {
 	
 	$override
 	void customSetup() {
 		PauseLayer::customSetup();
-		if (!PlayLayer::get() || !PlayLayer::get()->m_isPlatformer) return;
-		if (auto menu = getChildByID("right-button-menu")) {
-			int activatedCount = Playlayer_getCheckpointActivatedCount();
-			int totalCount = Playlayer_getCheckpointTotalCount();
-			auto str = fmt::format("{}/{}", activatedCount, totalCount);
-			
-			auto btn = createCircleButton(str, this, menu_selector(MyPauseLayer::onTimelineBtn), 0.6);
-			btn->setID("timeline-button"_spr);
-
-			menu->addChild(btn);
-			menu->updateLayout();
+		if (auto pl = MyPlayLayer::getMy(); pl && pl->m_isPlatformer) {
+			if (auto menu = m_mainLayer->getChildByID("left-button-menu")) {
+				int activatedCount = pl->getCheckpointActivatedCount();
+				int totalCount = pl->getCheckpointTotalCount();
+				auto str = fmt::format("{}/{}", activatedCount, totalCount);
+				
+				auto btn = createCircleButton(str, this, menu_selector(MyPauseLayer::onTimelineBtn), 0.54);
+				btn->setID("timeline-button"_spr);
+	
+				menu->addChild(btn);
+				menu->updateLayout();
+			}
 		}
 	}
 
 	void onTimelineBtn(CCObject*) {
-		if (PlayLayer::get()) {
-			auto history = Playlayer_getCheckpointTimelineInfo();
-			int totalCount = Playlayer_getCheckpointTotalCount();
+		if (auto pl = MyPlayLayer::getMy()) {
+			auto history = pl->getCheckpointTimelineInfo();
+			int totalCount = pl->getCheckpointTotalCount();
 			CheckpointTimelinePopup::create(history, totalCount)->show();
 		}
 	}

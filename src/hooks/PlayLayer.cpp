@@ -1,190 +1,198 @@
-#include "../mod.hpp"
-#include "calls.hpp"
+#include "PlayLayer.hpp"
+
 #include "../popups/CheckpointTimelinePopup.hpp"
-#include <Geode/modify/PlayLayer.hpp>
 #include "../utils/utils.hpp"
 
+MyPlayLayer* MyPlayLayer::getMy() {
+	if (auto pl = PlayLayer::get()) return modify_cast<MyPlayLayer*>(pl);
+	return nullptr;
+}
 
-class $modify(MyPlayLayer, PlayLayer) {
-    struct Fields {
-        int m_totalCheckpoints;
-        std::unordered_map<int, CheckpointInfo> m_checkpoints;
-		std::vector<CCNode*> m_createdNodes;
-		bool m_shouldRecordCheckpoint = false;
-    };
 
-	$override
-	void createObjectsFromSetupFinished() {
-		PlayLayer::createObjectsFromSetupFinished();
-		int count = 0;
-		for (int i = 0; i < m_objects->count(); i++) {
-			auto obj = static_cast<GameObject*>(m_objects->objectAtIndex(i));
-			if (obj->m_objectID == 2063) count++;
+void MyPlayLayer::createObjectsFromSetupFinished() {
+	PlayLayer::createObjectsFromSetupFinished();
+	auto f = m_fields.self();
+	for (int i = 0; i < m_objects->count(); i++) {
+		auto obj = static_cast<GameObject*>(m_objects->objectAtIndex(i));
+		if (obj->m_objectID == 2063) {
+			f->m_checkpoints.push_back(static_cast<CheckpointGameObject*>(obj));
 		}
-		m_fields->m_totalCheckpoints = count;
 	}
+}
 
-
-	$override
-    CheckpointObject* createCheckpoint() {
-        auto ret = PlayLayer::createCheckpoint();
-		auto f = m_fields.self();
-        if (m_isPlatformer && f->m_shouldRecordCheckpoint) {
-			f->m_shouldRecordCheckpoint = false;
-			if (auto userObj = static_cast<CCInteger*>(ret->getUserObject(CHECKPOINT_USER_OBJ_ID))) {
-				if (auto it = f->m_checkpoints.find(userObj->getValue()); it != f->m_checkpoints.end()) {
-					it->second.nextSave(m_timePlayed);
-					return ret;
-				}
-			}
+void MyPlayLayer::loadPersistentCheckpoint(std::string& save) {
+	PlayLayer::loadPersistentCheckpoint(save);
+	// auto str = ZipUtils::decompressString(save, 0, 11);
+	// auto cp = CheckpointObject::create();
+	// deserializeCheckpoint(cp, str, this);
+	
+	// restore previously triggered checkpoints
+	for (auto cp : m_fields->m_checkpoints) {
+		if (m_effectManager->hasBeenTriggered(cp->m_uniqueID, m_player1->m_uniqueID) || m_effectManager->hasBeenTriggered(cp->m_uniqueID, m_player2->m_uniqueID)) {
 			auto info = CheckpointInfo(m_timePlayed, m_attempts);
-			f->m_checkpoints.insert({info.getUniqueId(), info});
-			ret->setUserObject(CHECKPOINT_USER_OBJ_ID, CCInteger::create(info.getUniqueId()));
-        }
-        return ret;
-    }
-
-	void setShouldRecordCheckpointFlag() {
-		m_fields->m_shouldRecordCheckpoint = true;
-		queueInMainThread([this]{m_fields->m_shouldRecordCheckpoint = false;});
+			m_fields->m_checkpointsInfo.insert({cp->m_uniqueID, info});
+			// dont add labels, because they can be incorrect
+			// createCheckpointLabelIfNotExists(cp);
+		}
 	}
+}
 
-	$override
-    void loadFromCheckpoint(CheckpointObject* object) {
-        PlayLayer::loadFromCheckpoint(object);
-        if (m_isPlatformer) {
-			auto f = m_fields.self();
-			if (auto userObj = static_cast<CCInteger*>(object->getUserObject(CHECKPOINT_USER_OBJ_ID))) {
-				if (auto it = f->m_checkpoints.find(userObj->getValue()); it != f->m_checkpoints.end()) {
-					it->second.nextLoad(m_timePlayed);
-				}
+
+
+void MyPlayLayer::createCheckpointLabelIfNotExists(CheckpointGameObject* obj) {
+	// get node container for z-order
+	int zOrder = zOrderForLayer(obj);
+	auto nodeContainerId = fmt::format("labels-{}"_spr, zOrder);
+	auto nodeContainer = static_cast<CCNodeContainer*>(m_objectLayer->getChildByID(nodeContainerId));
+	if (!nodeContainer) {
+		nodeContainer = CCNodeContainer::create();
+		nodeContainer->setID(nodeContainerId);
+		m_objectLayer->addChild(nodeContainer);
+		nodeContainer->setZOrder(zOrder + 1);
+		m_fields->m_createdNodeContainers.push_back(nodeContainer);
+		nodeContainer->setVisible(m_fields->m_showLabels);
+	}
+	// determine the string
+	std::string str;
+	int activatedCount = getCheckpointActivatedCount();
+	int totalCount = getCheckpointTotalCount();
+	switch (ModSettings::getLabelType()) {
+		case ModSettings::CheckpointLabelType::Index: {
+			str = fmt::format("{}/{}", activatedCount, totalCount);
+			break;
+		}
+		case ModSettings::CheckpointLabelType::Time: {
+			str = timeToString(m_timePlayed);
+			break;
+		}
+		case ModSettings::CheckpointLabelType::TimeAndIndex: {
+			str = fmt::format("{}/{}\n{}", activatedCount, totalCount, timeToString(m_timePlayed));
+			break;
+		}
+		case ModSettings::CheckpointLabelType::Nothing: break;
+		default: break;
+	}
+	// add or update label
+	if (auto existingLabel = static_cast<Label*>(nodeContainer->getChildByTag(obj->m_uniqueID))) {
+		existingLabel->setVisible(true);
+		existingLabel->setOpacity(255);
+		existingLabel->setText(str);
+	} else {
+		auto levelFont = getFontFileById(m_levelSettings->m_fontIndex);
+		auto label = Label::create(str, levelFont);
+		label->setScale(0.45);
+		nodeContainer->addChild(label);
+		label->setPosition(obj->getPosition());
+		label->setTag(obj->m_uniqueID);
+	}
+}
+
+
+
+CheckpointObject* MyPlayLayer::createCheckpoint() {
+	auto ret = PlayLayer::createCheckpoint();
+
+	auto f = m_fields.self();
+	if (m_isPlatformer && f->m_willRecordThisCheckpoint) {
+
+		auto uid = f->m_willRecordThisCheckpoint->m_uniqueID;
+
+		if (auto it = f->m_checkpointsInfo.find(uid); it != f->m_checkpointsInfo.end()) {
+			it->second.nextSave(m_timePlayed);
+		} else {
+			auto info = CheckpointInfo(m_timePlayed, m_attempts);
+			f->m_checkpointsInfo.insert({uid, info});
+			ret->setUserObject(CHECKPOINT_OBJECT_USER_OBJ_ID, CCInteger::create(uid));
+		}
+		
+		createCheckpointLabelIfNotExists(f->m_willRecordThisCheckpoint);
+		
+		f->m_willRecordThisCheckpoint = nullptr;
+	}
+	return ret;
+}
+
+
+void MyPlayLayer::recordThisCheckpoint(CheckpointGameObject* obj) {
+	m_fields->m_willRecordThisCheckpoint = obj;
+	queueInMainThread([this]{m_fields->m_willRecordThisCheckpoint = nullptr;});
+}
+
+void MyPlayLayer::loadFromCheckpoint(CheckpointObject* object) {
+	PlayLayer::loadFromCheckpoint(object);
+	if (m_isPlatformer) {
+		auto f = m_fields.self();
+		if (auto userObj = static_cast<CCInteger*>(object->getUserObject(CHECKPOINT_OBJECT_USER_OBJ_ID))) {
+			if (auto it = f->m_checkpointsInfo.find(userObj->getValue()); it != f->m_checkpointsInfo.end()) {
+				it->second.nextLoad(m_timePlayed);
 			}
-        }
-    }
-
-	$override
-	void levelComplete() {
-		PlayLayer::levelComplete();
-		if (m_isPlatformer) {
-			auto f = m_fields.self();
-			auto info = CheckpointInfo(m_timePlayed, m_attempts, true);
-			f->m_checkpoints.insert({info.getUniqueId(), info});
-        }
-	}
-
-	inline void resetCheckpointLabels() {
-		m_fields->m_checkpoints.clear();
-		for (auto &node : m_fields->m_createdNodes) {
-			node->removeAllChildren();
 		}
 	}
+}
 
-	$override
-	void resumeAndRestart(bool fromStart) {
-		if (m_isPlatformer && fromStart) resetCheckpointLabels();
-		PlayLayer::resumeAndRestart(fromStart);
+void MyPlayLayer::levelComplete() {
+	PlayLayer::levelComplete();
+	if (m_isPlatformer) {
+		auto f = m_fields.self();
+		auto info = CheckpointInfo(m_timePlayed, m_attempts, true);
+		f->m_checkpointsInfo.insert({9999999, info});
 	}
+}
 
-	$override
-	void fullReset() {
-		if (m_isPlatformer) resetCheckpointLabels();
-		PlayLayer::fullReset();
-	}
-
-	$override
-	void resetLevelFromStart() {
-		if (m_isPlatformer) resetCheckpointLabels();
-		PlayLayer::resetLevelFromStart();
-	}
-
-	std::vector<CheckpointInfo> getCheckpointTimelineInfo() {
-		std::vector<CheckpointInfo> ret;
-		for (const auto& [key, val] : m_fields->m_checkpoints) {
-			ret.push_back(val);
-		}
-		std::sort(ret.begin(), ret.end(), [](auto &a, auto &b){return a.m_order < b.m_order;});
-		return ret;
-	}
-
-	// void updateProgressbar() {
-	// 	PlayLayer::updateProgressbar();
-	// 	log::info("{} -- {}", m_timePlayed, m_attemptTime);
-	// }
-
-	int getCheckpointTotalCount() {
-		return m_fields->m_totalCheckpoints;
-	}
-
-	int getCheckpointActivatedCount() {
-		return m_fields->m_checkpoints.size();
-	}
-
-	int zOrderForLayer(GameObject* obj) {
-		auto z = obj->m_zLayer == ZLayer::Default ? obj->m_defaultZLayer : obj->m_zLayer;
-		switch (z) {
-			case ZLayer::B5: return -1360;
-			case ZLayer::B4: return -1060;
-			case ZLayer::B3: return -760;
-			case ZLayer::B2: return -460;
-			case ZLayer::B1: return -160;
-			case ZLayer::T1: return 220;
-			case ZLayer::T2: return 520;
-			case ZLayer::T3: return 820;
-			case ZLayer::T4: return 1160;
-			default: return 1160;
+void MyPlayLayer::resetCheckpointLabels() {
+	m_fields->m_checkpointsInfo.clear();
+	for (auto node : m_fields->m_createdNodeContainers) {
+		for (auto ch : node->getChildrenExt()) {
+			ch->setVisible(false);
 		}
 	}
+}
 
-	void createCheckpointLabelIfNotExists(CheckpointGameObject* cp, std::string_view str) {
-		int zOrder = zOrderForLayer(cp);
-		auto nodeContainerId = fmt::format("labels-{}"_spr, zOrder);
-		auto nodeContainer = m_objectLayer->getChildByID(nodeContainerId);
-		if (!nodeContainer) {
-			nodeContainer = CCNodeContainer::create();
-			nodeContainer->setID(nodeContainerId);
-			m_objectLayer->addChild(nodeContainer);
-			nodeContainer->setZOrder(zOrder + 1);
-			m_fields->m_createdNodes.push_back(nodeContainer);
-		}
-		if (!nodeContainer->getChildByTag(cp->m_uniqueID)) {
-			auto levelFont = getFontFileById(m_levelSettings->m_fontIndex + 1);
-			auto label = CCLabelBMFont::create(str.data(), levelFont.data());
-			label->setScale(0.45);
-			nodeContainer->addChild(label);
-			label->setPosition(cp->getPosition());
-			label->setTag(cp->m_uniqueID);
-		}
+void MyPlayLayer::resumeAndRestart(bool fromStart) {
+	if (m_isPlatformer && fromStart) resetCheckpointLabels();
+	PlayLayer::resumeAndRestart(fromStart);
+}
+
+void MyPlayLayer::fullReset() {
+	if (m_isPlatformer) resetCheckpointLabels();
+	PlayLayer::fullReset();
+}
+
+void MyPlayLayer::resetLevelFromStart() {
+	if (m_isPlatformer) resetCheckpointLabels();
+	PlayLayer::resetLevelFromStart();
+}
+
+std::vector<CheckpointInfo> MyPlayLayer::getCheckpointTimelineInfo() {
+	std::vector<CheckpointInfo> ret;
+	for (const auto& [key, val] : m_fields->m_checkpointsInfo) {
+		ret.push_back(val);
 	}
-};
-
-
-// cross-calls
-
-void Playlayer_createCheckpointLabelIfNotExists(CheckpointGameObject* cp, std::string_view str) {
-	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
-		pl->createCheckpointLabelIfNotExists(cp, str);
+	std::sort(ret.begin(), ret.end(), [](auto &a, auto &b){return a.m_lastLoadedAt < b.m_lastLoadedAt;});
+	return ret;
 }
 
 
-std::vector<CheckpointInfo> Playlayer_getCheckpointTimelineInfo() {
-	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
-		return pl->getCheckpointTimelineInfo();
-	return {};
+
+int MyPlayLayer::getCheckpointTotalCount() {
+	return m_fields->m_checkpoints.size();
 }
 
-int Playlayer_getCheckpointTotalCount() {
-	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
-		return pl->getCheckpointTotalCount();
-	return 0;
+int MyPlayLayer::getCheckpointActivatedCount() {
+	return m_fields->m_checkpointsInfo.size();
 }
 
-int Playlayer_getCheckpointActivatedCount() {
-	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
-		return pl->getCheckpointActivatedCount();
-	return 0;
+void MyPlayLayer::showLabels(bool show) {
+	m_fields->m_showLabels = show;
+	for (auto el : m_fields->m_createdNodeContainers) {
+		el->setVisible(show);
+	}
 }
 
-void Playlayer_setShouldRecordCheckpointFlag() {
-	if (auto pl = modify_cast<MyPlayLayer*>(PlayLayer::get()))
-		pl->setShouldRecordCheckpointFlag();
+bool MyPlayLayer::showLabels() {
+	return m_fields->m_showLabels;
 }
+
+
+
+

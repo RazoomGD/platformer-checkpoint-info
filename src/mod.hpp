@@ -4,8 +4,7 @@
 
 using namespace geode::prelude;
 
-static int g_order = 1;
-static const char* const CHECKPOINT_USER_OBJ_ID = "checkpoint"_spr;
+static const char* const CHECKPOINT_OBJECT_USER_OBJ_ID = "checkpoint"_spr;
 
 struct CheckpointInfo {
 
@@ -15,17 +14,12 @@ struct CheckpointInfo {
           m_lastLoadedAt(time),
           m_saveCount(1),
           m_loadCount(1),
-          m_order(g_order++),
           m_isEnd(isEnd),
 		  m_attempt(attempt) {};
 
     void nextSave(double time) {
         m_saveCount++;
         m_lastSavedAt = time;
-    }
-
-    int getUniqueId() {
-        return m_order;
     }
 
     void nextLoad(double time) {
@@ -38,16 +32,8 @@ struct CheckpointInfo {
     double m_lastLoadedAt{};
     int m_saveCount{};
     int m_loadCount{};
-    int m_order{};
 	int m_attempt{};
     bool m_isEnd{};
-};
-
-struct BuildCheckpointTimelineRet {
-    CCNode* m_timeline;
-    double m_deltaWithoutFailsTotal;
-    double m_deltaWithFailsTotal;
-    float m_currentCpTimelineX;
 };
 
 struct ModSettings {

@@ -2,7 +2,7 @@
 #include <Geode/modify/EndLevelLayer.hpp>
 #include "../popups/CheckpointTimelinePopup.hpp"
 #include "../utils/utils.hpp"
-#include "calls.hpp"
+#include "PlayLayer.hpp"
 
 class $modify(MyEndLevelLayer, EndLevelLayer) {
     void customSetup() {
@@ -20,10 +20,10 @@ class $modify(MyEndLevelLayer, EndLevelLayer) {
     }
 
     void onTimelineBtn(CCObject*) {
-		if (PlayLayer::get()) {
-			auto history = Playlayer_getCheckpointTimelineInfo();
-			int totalCount = Playlayer_getCheckpointTotalCount();
-			CheckpointTimelinePopup::create(history, totalCount)->show();
-		}
+        if (auto pl = MyPlayLayer::getMy()) {
+            auto history = pl->getCheckpointTimelineInfo();
+            auto totalCount = pl->getCheckpointTotalCount();
+            CheckpointTimelinePopup::create(history, totalCount)->show();
+        }
 	}
 };
