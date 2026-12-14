@@ -8,7 +8,7 @@
 	},
 	"id": "razoom.platformer-checkpoint-info",
 	"name": "Platformer Checkpoint Info",
-	"version": "v1.1.0",
+	"version": "v1.1.1",
 	"developer": "RaZooM",
 	"description": "Adds useful information about checkpoints in platformer",
 	"tags": ["enhancement", "utility", "interface"],

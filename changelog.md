@@ -1,3 +1,6 @@
+# 1.1.1
+- Fix broken touch handling in new UI
+
 # 1.1.0
 - 2.2091 support
 - Modernize timeline UI

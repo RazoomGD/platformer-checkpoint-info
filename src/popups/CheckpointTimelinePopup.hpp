@@ -170,23 +170,30 @@ public:
 		m_scrolling = false;
 		if (m_scrollLayer) {
 			auto point = m_mainLayer->convertToNodeSpace(touch->getLocation());
-			m_scrolling = m_scrollLayer->boundingBox().containsPoint(point);
+			if (m_scrollLayer->boundingBox().containsPoint(point)) {
+				if (m_scrollLayer->handleTouchBegan(touch)) {
+					m_scrolling = true;
+					return true;
+				}
+			}
 		}
-		if (m_scrolling) return m_scrollLayer->handleTouchBegan(touch);
 		return Popup::ccTouchBegan(touch, event);
 	}
 
     virtual void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
 		if (m_scrolling) m_scrollLayer->handleTouchMoved(touch);
+		else Popup::ccTouchMoved(touch, event);
 	}
 
     virtual void ccTouchEnded(CCTouch* touch, CCEvent* event) override {
 		if (m_scrolling) m_scrollLayer->handleTouchEnded(touch);
+		else Popup::ccTouchEnded(touch, event);
 		m_scrolling = false;
 	}
 
     virtual void ccTouchCancelled(CCTouch* touch, CCEvent* event) override {
 		if (m_scrolling) m_scrollLayer->handleTouchCancelled(touch);
+		else Popup::ccTouchCancelled(touch, event);
 		m_scrolling = false;
 	}
 
